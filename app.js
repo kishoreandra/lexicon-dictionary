@@ -457,6 +457,11 @@ function renderScan() {
           const before = text.slice(0, idx).trimEnd();
           if (before && !/[.!?:"“”]$/.test(before)) return "";
         }
+        if (scanConf) {
+          const c = scanConf.get(lw) || 0;
+          // weak reads are likely noise; words we can't verify offline need a very confident read
+          if (c < 70 || (c < 80 && !lookupOffline(lw))) return "";
+        }
         if (rankOf(lw) <= scanLevel) return "";
         if (!seen.has(lw)) { seen.add(lw); flagged++; }
         return "hard";
@@ -467,9 +472,12 @@ function renderScan() {
   $("scan-controls").hidden = false;
 }
 
-async function analyse(text) {
+let scanConf = null; // word -> OCR confidence (null for pasted text)
+async function analyse(text, conf = null) {
   scanRaw = text;
+  scanConf = conf;
   $("scan-empty").hidden = true;
+  if (conf && (text.match(WORD_RE) || []).filter((w) => w.length >= 3).length < 3) text = ""; // only noise found
   if (!text.trim()) {
     $("scan-text").replaceChildren();
     $("scan-controls").hidden = true;
@@ -515,6 +523,33 @@ function progress(msg, pct) {
   $("scan-progress").hidden = msg == null;
   if (msg != null) { $("scan-msg").textContent = msg; if (pct != null) $("bar").style.width = pct + "%"; }
 }
+// Drop OCR noise (page edges, shadows, borders): ignore low-confidence words and junk lines,
+// and remember each word's best confidence so weak, unverifiable words aren't flagged.
+function cleanOcr(data) {
+  const conf = new Map();
+  const paras = [];
+  for (const para of data.paragraphs || []) {
+    const lines = [];
+    for (const line of para.lines || []) {
+      const ws = (line.words || []).filter((w) => w.confidence >= 50 && /[A-Za-z0-9]/.test(w.text));
+      if (!ws.length) continue;
+      const mean = ws.reduce((a, w) => a + w.confidence, 0) / ws.length;
+      // A real line has a mostly-confident read and at least one proper word (3+ letters with a vowel)
+      const wordish = ws.some((w) => /^[^A-Za-z]*[A-Za-z']{3,}[^A-Za-z]*$/.test(w.text) && /[aeiouy]/i.test(w.text) && w.confidence >= 70);
+      if (mean < 65 || !wordish) continue;
+      ws.forEach((w) => {
+        for (const tok of w.text.match(WORD_RE) || []) {
+          const k = cleanWord(tok);
+          conf.set(k, Math.max(conf.get(k) || 0, w.confidence));
+        }
+      });
+      lines.push(ws.map((w) => w.text).join(" "));
+    }
+    if (lines.length) paras.push(lines.join("\n"));
+  }
+  return { text: paras.length ? paras.join("\n\n") : data.text, conf };
+}
+
 async function scanImage(file) {
   if (!file) return;
   $("scan-text").replaceChildren();
@@ -539,7 +574,8 @@ async function scanImage(file) {
     const { data } = await worker.recognize(img);
     await worker.terminate();
     progress(null);
-    await analyse(data.text);
+    const cleaned = cleanOcr(data);
+    await analyse(cleaned.text, cleaned.conf);
   } catch (err) {
     console.error(err);
     progress(null);
