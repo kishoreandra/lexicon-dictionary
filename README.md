@@ -1,0 +1,15 @@
+# Offline Dictionary PWA
+
+Installable dictionary that works offline (Wiktionary data via kaikki.org) with an online fallback (Free Dictionary API), last-10 history and voice input.
+
+## Rebuild the dictionary
+1. Download https://kaikki.org/dictionary/English/kaikki.org-dictionary-English.jsonl to `data/kaikki-en.jsonl`
+2. Optional: a frequency list (one word per line, most common first), e.g. hermitdave/FrequencyWords en_50k.
+3. `node scripts/build-dict.mjs data/kaikki-en.jsonl data/dictionary.json 50000 freq.txt`
+4. Bump `CACHE` in `sw.js`, commit, push (GitHub Pages deploys from `main`).
+
+`node scripts/make-icons.mjs` regenerates placeholder icons.
+
+## Attribution
+Definitions from Wiktionary (CC BY-SA 4.0), via kaikki.org. Share-alike applies to `data/dictionary.json`.
+Word-frequency ranking: hermitdave/FrequencyWords (OpenSubtitles-derived).
