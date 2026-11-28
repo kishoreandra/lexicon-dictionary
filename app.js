@@ -105,9 +105,12 @@ function renderHistory() {
 }
 
 // ---------- search flow ----------
+let searchSeq = 0;
 async function search(raw) {
+  clearTimeout(debounceTimer);
   const word = raw.trim().toLowerCase();
   if (!word) return;
+  const seq = ++searchSeq;
   if (!dict) await loadDictPromise;
   let res = lookupOffline(word);
   if (!res) {
@@ -118,6 +121,7 @@ async function search(raw) {
       return message(`Couldn't reach the online dictionary for "${word}". Try again later.`);
     }
   }
+  if (seq !== searchSeq) return; // a newer search superseded this one
   if (!res) return message(`No definition found for "${word}".`);
   render(res);
   addHistory(res.word);
@@ -127,6 +131,14 @@ $("clear").onclick = () => {
   try { localStorage.removeItem(HISTORY_KEY); } catch {}
   renderHistory();
 };
+// Auto-search after the user pauses typing.
+const DEBOUNCE_MS = 1200;
+let debounceTimer;
+$("q").addEventListener("input", () => {
+  clearTimeout(debounceTimer);
+  const v = $("q").value.trim();
+  if (v.length >= 2) debounceTimer = setTimeout(() => search(v), DEBOUNCE_MS);
+});
 $("search").addEventListener("submit", (e) => { e.preventDefault(); search($("q").value); });
 
 // ---------- voice input ----------
