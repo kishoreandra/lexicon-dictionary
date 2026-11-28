@@ -12,9 +12,9 @@ if (!inFile || !outFile) {
   process.exit(1);
 }
 const MAX_WORDS = Number(maxArg) || 50000;
-const MAX_POS_PER_WORD = 4;
-const MAX_DEFS_PER_POS = 3;
-const MAX_DEF_LEN = 220;
+const MAX_POS_PER_WORD = 3;
+const MAX_DEFS_PER_POS = 2;
+const MAX_DEF_LEN = 150;
 
 const freqRank = new Map();
 if (freqFile) {

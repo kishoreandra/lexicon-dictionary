@@ -1,5 +1,5 @@
 // Bump CACHE on every release so clients pick up new files.
-const CACHE = "dict-v1";
+const CACHE = "dict-v2";
 const ASSETS = [
   "./", "index.html", "app.js", "style.css", "manifest.webmanifest",
   "data/dictionary.json", "icons/icon-192.png", "icons/icon-512.png",
