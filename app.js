@@ -74,6 +74,14 @@ function render(res) {
   card.append(el("h3", null, res.word));
   const ipa = (res.entries.find((e) => e.ipa) || {}).ipa;
   if (ipa) card.append(el("div", "ipa", ipa));
+  if ("speechSynthesis" in window) {
+    const actions = el("div", "actions");
+    actions.append(
+      speakButton("Say word", () => [res.word]),
+      speakButton("Read all", () => [res.word, ...res.entries.flatMap((e) => [e.pos, ...e.defs.map((d, i) => `${i + 1}. ${d}`)])])
+    );
+    card.append(actions);
+  }
   for (const e of res.entries) {
     card.append(el("div", "pos", e.pos));
     const ol = el("ol");
@@ -82,6 +90,29 @@ function render(res) {
   }
   card.append(el("div", "src", "Source: " + res.source));
   $("result").replaceChildren(card);
+}
+
+// ---------- read aloud (device speech synthesis; free, works offline on most devices) ----------
+const SPEAKER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/></svg>';
+function speakButton(label, getParts) {
+  const b = el("button", "say");
+  b.type = "button";
+  b.innerHTML = SPEAKER + "<span></span>";
+  b.lastChild.textContent = label;
+  b.onclick = () => {
+    const synth = window.speechSynthesis;
+    if (synth.speaking) { synth.cancel(); document.querySelectorAll(".say.on").forEach((n) => n.classList.remove("on")); return; }
+    const parts = getParts();
+    b.classList.add("on");
+    parts.forEach((t, i) => {
+      const u = new SpeechSynthesisUtterance(t);
+      u.lang = "en-US";
+      u.rate = 0.95;
+      if (i === parts.length - 1) { u.onend = u.onerror = () => b.classList.remove("on"); }
+      synth.speak(u);
+    });
+  };
+  return b;
 }
 
 // ---------- history ----------
@@ -99,7 +130,7 @@ function renderHistory() {
   $("history").replaceChildren(...h.map((w) => {
     const b = el("button", "chip", w);
     b.type = "button";
-    b.onclick = () => { $("q").value = w; search(w); };
+    b.onclick = () => { $("q").value = w; syncClear(); search(w); };
     return b;
   }));
 }
@@ -139,6 +170,21 @@ $("q").addEventListener("input", () => {
   const v = $("q").value.trim();
   if (v.length >= 2) debounceTimer = setTimeout(() => search(v), DEBOUNCE_MS);
 });
+// Clear button: appears when there's text; Escape also clears.
+function syncClear() { $("x").hidden = !$("q").value; }
+function clearSearch() {
+  $("q").value = "";
+  clearTimeout(debounceTimer);
+  searchSeq++;
+  if (window.speechSynthesis) speechSynthesis.cancel();
+  $("result").replaceChildren();
+  $("hero").classList.remove("compact");
+  syncClear();
+  $("q").focus();
+}
+$("x").onclick = clearSearch;
+$("q").addEventListener("input", syncClear);
+$("q").addEventListener("keydown", (e) => { if (e.key === "Escape" && $("q").value) clearSearch(); });
 $("search").addEventListener("submit", (e) => { e.preventDefault(); search($("q").value); });
 
 // ---------- voice input ----------
@@ -156,6 +202,7 @@ if (SR) {
     rec.onresult = (ev) => {
       const t = ev.results[0][0].transcript.replace(/[.,!?]/g, "").trim().split(/\s+/)[0] || "";
       $("q").value = t;
+      syncClear();
       search(t);
     };
     rec.start();

@@ -78,3 +78,9 @@ li::before { content: counter(d); position: absolute; left: 0; top: 9px; width: 
 footer { padding: 36px 0 24px; font-size: .72rem; color: var(--muted); line-height: 1.6; }
 a { color: var(--accent); text-underline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+.entry-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.say { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: transparent; color: var(--accent); border: 1px solid var(--line); font-size: .8rem; font-weight: 600; }
+.say:hover, .say.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.say svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.actions { display: flex; gap: 8px; margin-top: 12px; }
