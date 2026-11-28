@@ -84,3 +84,7 @@ a { color: var(--accent); text-underline-offset: 3px; }
 .say:hover, .say.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .say svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .actions { display: flex; gap: 8px; margin-top: 12px; }
+.msg-title { margin: 0; color: var(--ink); font-weight: 600; }
+.msg-sub { margin: 10px 0 8px; }
+.sugg { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.msg .link { display: block; margin-top: 4px; }
