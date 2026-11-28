@@ -88,3 +88,54 @@ a { color: var(--accent); text-underline-offset: 3px; }
 .msg-sub { margin: 10px 0 8px; }
 .sugg { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .msg .link { display: block; margin-top: 4px; }
+
+.head-r { display: flex; align-items: center; gap: 12px; }
+.pill { padding: 6px 14px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: .8rem; font-weight: 600; }
+.tip { margin-top: 14px; padding: 10px 14px; border-radius: 12px; background: var(--accent-soft); font-size: .85rem; display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+.tip .link { color: var(--accent); white-space: nowrap; }
+/* Auto-search + Enter key make the button redundant on phones */
+@media (max-width: 560px) {
+  .go { display: none; }
+  form { padding-right: 4px; }
+  .hero { padding-top: 36px; }
+}
+[hidden] { display: none !important; }
+
+.tabs { display: flex; gap: 4px; margin-top: 18px; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.tab { flex: 1; padding: 9px 12px; border-radius: 9px; background: transparent; color: var(--muted); font-weight: 600; font-size: .9rem; }
+.tab.on { background: var(--accent); color: var(--accent-ink); }
+.btn { display: inline-flex; align-items: center; justify-content: center; padding: 11px 16px; border-radius: 12px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); font-weight: 600; font-size: .9rem; cursor: pointer; }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.scan-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+#paste-box { margin-top: 12px; display: grid; gap: 8px; }
+textarea { width: 100%; padding: 12px; font: inherit; color: var(--ink); background: var(--surface); border: 1.5px solid var(--line); border-radius: 12px; resize: vertical; }
+textarea:focus { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+.h-scan { font-size: clamp(1.8rem, 7vw, 2.6rem); }
+#scan-progress { margin-top: 18px; }
+.bar { height: 6px; background: var(--line); border-radius: 99px; overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+.scan-msg { margin: 8px 0 0; font-size: .85rem; color: var(--muted); }
+#scan-controls { margin-top: 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.seg { display: inline-flex; align-items: center; gap: 4px; padding: 3px; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; font-size: .8rem; color: var(--muted); }
+.seg span { padding: 0 8px 0 10px; }
+.seg button { padding: 5px 12px; border-radius: 999px; background: transparent; color: var(--ink); font-size: .8rem; font-weight: 600; }
+.seg button.on { background: var(--accent); color: var(--accent-ink); }
+.scan-count { margin: 0; font-size: .8rem; color: var(--muted); }
+.scan-text { margin-top: 16px; padding: 18px 18px 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; font-family: var(--serif); font-size: 1.12rem; line-height: 1.75; }
+.scan-text p { margin: 0 0 1em; }
+.w { cursor: pointer; border-radius: 4px; }
+.scan-text .w:hover, li .w:hover { background: var(--accent-soft); }
+li .w:hover { color: var(--accent); }
+.w.hard { background: var(--accent-soft); color: var(--accent); font-weight: 600; box-shadow: 0 1px 0 var(--accent); padding: 0 2px; }
+
+.sheet { position: fixed; inset: 0; z-index: 10; display: flex; align-items: flex-end; justify-content: center; background: rgba(20, 8, 6, .5); animation: fade .15s; }
+@keyframes fade { from { opacity: 0; } }
+.sheet-card { position: relative; width: 100%; max-width: 680px; max-height: 80vh; overflow: auto; background: var(--bg); border-radius: 22px 22px 0 0; padding: 22px 20px calc(22px + env(safe-area-inset-bottom)); animation: up .22s ease; border: 1px solid var(--line); border-bottom: 0; }
+@keyframes up { from { transform: translateY(30px); opacity: 0; } }
+.sheet-x { position: absolute; top: 10px; right: 10px; }
+.sheet h4 { margin: 0; font-family: var(--serif); font-size: 2rem; font-weight: 600; line-height: 1.1; padding-right: 40px; }
+.sheet .ipa { margin-top: 2px; }
+.sheet .pos { margin: 14px 0 4px; }
+.sheet li { font-size: 1.02rem; }
+.sheet .actions { margin-top: 16px; flex-wrap: wrap; }
+@media (min-width: 700px) { .sheet { align-items: center; } .sheet-card { border-radius: 22px; border-bottom: 1px solid var(--line); } }

@@ -27,6 +27,10 @@ if (freqFile) {
 const SKIP_POS = new Set(["name", "character", "symbol", "phrase", "proverb", "prefix", "suffix", "infix", "affix", "contraction"]);
 const SKIP_TAGS = new Set(["form-of", "alt-of", "alternative", "obsolete", "archaic", "misspelling", "abbreviation", "initialism", "rare", "dated", "nonstandard"]);
 const WORD_RE = /^[a-z][a-z'-]*$/;
+const PHRASE_RE = /^[a-z][a-z'-]*( [a-z][a-z'-]*){1,3}$/;
+const MAX_PHRASE_WORDS = 4;
+const PHRASE_POS = new Set(["phrase", "proverb", "noun", "verb", "adj", "adv", "intj", "prep_phrase", "conj", "prep"]);
+const MAX_PHRASES = Number(process.env.MAX_PHRASES) || 8000;
 
 function usableSense(s) {
   if (!s.glosses || !s.glosses.length) return false;
@@ -45,8 +49,13 @@ for await (const line of rl) {
   let e;
   try { e = JSON.parse(line); } catch { bad++; continue; }
   if (lines === 1) console.log("First entry keys:", Object.keys(e).join(", "));
-  const word = e.word;
-  if (!word || !WORD_RE.test(word) || SKIP_POS.has(e.pos)) continue;
+  if (!e.word) continue;
+  const isPhrase = /\s/.test(e.word);
+  // Phrases: strip accents ("coup de grâce" -> "coup de grace"), must be all lowercase (no proper nouns).
+  const word = isPhrase ? e.word.normalize("NFD").replace(/[̀-ͯ]/g, "") : e.word;
+  if (isPhrase) {
+    if (!PHRASE_RE.test(word) || word.split(" ").length > MAX_PHRASE_WORDS || !PHRASE_POS.has(e.pos)) continue;
+  } else if (!WORD_RE.test(word) || SKIP_POS.has(e.pos)) continue;
   if (e.lang_code && e.lang_code !== "en") continue;
   const defs = (e.senses || []).filter(usableSense)
     .map((s) => s.glosses[s.glosses.length - 1].trim())
@@ -59,16 +68,25 @@ for await (const line of rl) {
   if (rec.entries.length >= MAX_POS_PER_WORD || rec.entries.some((x) => x[0] === e.pos)) continue;
   rec.entries.push([e.pos, ipa, defs.slice(0, MAX_DEFS_PER_POS)]);
   rec.score += defs.length;
+  if (isPhrase) {
+    rec.phrase = true;
+    // notability signals: translations into other languages, a pronunciation, number of senses
+    rec.pscore = (rec.pscore || 0) + Math.min((e.translations || []).length, 24) / 2 + defs.length + (ipa ? 1 : 0);
+  }
 }
 
-// Rank: frequency list if given, otherwise heuristic (more senses/POS = more common, shorter = more common).
+// Rank single words: frequency list if given, else heuristic. Phrases ranked by notability, capped separately.
+const singles = [...words.keys()].filter((w) => !words.get(w).phrase);
+const phrases = [...words.keys()].filter((w) => words.get(w).phrase);
 let ranked;
 if (freqRank.size) {
-  ranked = [...words.keys()].filter((w) => freqRank.has(w)).sort((a, b) => freqRank.get(a) - freqRank.get(b));
+  ranked = singles.filter((w) => freqRank.has(w)).sort((a, b) => freqRank.get(a) - freqRank.get(b));
 } else {
-  ranked = [...words.keys()].sort((a, b) => words.get(b).score - words.get(a).score || a.length - b.length || (a < b ? -1 : 1));
+  ranked = singles.sort((a, b) => words.get(b).score - words.get(a).score || a.length - b.length || (a < b ? -1 : 1));
 }
-const keep = ranked.slice(0, MAX_WORDS).sort();
+const topPhrases = phrases.sort((a, b) => words.get(b).pscore - words.get(a).pscore || (a < b ? -1 : 1)).slice(0, MAX_PHRASES);
+console.log(`Phrases: ${phrases.length} candidates, keeping ${topPhrases.length}`);
+const keep = [...ranked.slice(0, MAX_WORDS), ...topPhrases].sort();
 const out = { v: 1, words: {} };
 for (const w of keep) out.words[w] = words.get(w).entries;
 

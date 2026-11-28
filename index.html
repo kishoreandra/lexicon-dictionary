@@ -15,10 +15,22 @@
   <div class="wrap">
     <header>
       <div class="brand">Lexicon</div>
-      <span id="status" class="status" aria-live="polite"></span>
+      <div class="head-r">
+        <span id="status" class="status" aria-live="polite"></span>
+        <button type="button" id="install" class="pill" hidden>Install</button>
+      </div>
     </header>
 
+    <div id="ios-tip" class="tip" hidden>
+      <span>To install: tap <b>Share</b>, then <b>Add to Home Screen</b>.</span>
+      <button type="button" id="ios-close" class="link" aria-label="Dismiss">Got it</button>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="Mode">
+      <button type="button" class="tab on" role="tab" data-view="lookup" aria-selected="true">Look up</button>
+      <button type="button" class="tab" role="tab" data-view="scan" aria-selected="false">Scan a page</button>
+    </nav>
     <main>
+      <div id="view-lookup">
       <section class="hero" id="hero">
         <p class="eyebrow">Dictionary</p>
         <h1>Find the <em>right</em> word.</h1>
@@ -42,7 +54,48 @@
       </section>
 
       <section id="result" aria-live="polite"></section>
+      </div>
+
+      <div id="view-scan" hidden>
+        <section class="hero compact">
+          <p class="eyebrow">Scan</p>
+          <h1 class="h-scan">Spot the words <em>you'd look up.</em></h1>
+        </section>
+        <div class="scan-actions">
+          <label class="btn primary">Take photo<input type="file" id="file-cam" accept="image/*" capture="environment" hidden></label>
+          <label class="btn">Choose image<input type="file" id="file-pick" accept="image/*" hidden></label>
+          <button type="button" class="btn" id="paste-toggle">Paste text</button>
+        </div>
+        <div id="paste-box" hidden>
+          <textarea id="paste" rows="6" placeholder="Paste a paragraph here"></textarea>
+          <button type="button" class="btn primary" id="paste-go">Find hard words</button>
+        </div>
+        <div id="scan-progress" hidden>
+          <div class="bar"><i id="bar"></i></div>
+          <p id="scan-msg" class="scan-msg"></p>
+        </div>
+        <div id="scan-controls" hidden>
+          <div class="seg" role="group" aria-label="How many words to flag">
+            <span>Flag</span>
+            <button type="button" data-lvl="12000">Few</button>
+            <button type="button" data-lvl="6000" class="on">Some</button>
+            <button type="button" data-lvl="3000">Many</button>
+          </div>
+          <p id="scan-count" class="scan-count"></p>
+        </div>
+        <article id="scan-text" class="scan-text"></article>
+        <p id="scan-empty" class="msg" hidden></p>
+      </div>
     </main>
+
+    <div id="sheet" class="sheet" hidden>
+      <div class="sheet-card" role="dialog" aria-modal="true" aria-label="Word meaning">
+        <button type="button" id="sheet-close" class="icon-btn sheet-x" aria-label="Close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+        <div id="sheet-body"></div>
+      </div>
+    </div>
 
     <footer>
       Definitions from Wiktionary (CC BY-SA 4.0), via <a href="https://kaikki.org">kaikki.org</a>.

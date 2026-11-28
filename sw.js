@@ -1,8 +1,9 @@
 // Bump CACHE on every release so clients pick up new files.
-const CACHE = "dict-v6";
+const CACHE = "dict-v8";
+const VENDOR = "vendor-v1"; // big OCR files: cached on first scan, kept across releases
 const ASSETS = [
   "./", "index.html", "app.js", "style.css", "manifest.webmanifest",
-  "data/dictionary.json", "icons/icon-192.png", "icons/icon-512.png",
+  "data/dictionary.json", "data/common.txt", "icons/icon-192.png", "icons/icon-512.png",
 ];
 
 self.addEventListener("install", (e) => {
@@ -17,7 +18,7 @@ self.addEventListener("install", (e) => {
 self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== VENDOR).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -27,12 +28,18 @@ self.addEventListener("activate", (e) => {
 self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET" || new URL(req.url).origin !== location.origin) return;
-  const isData = new URL(req.url).pathname.endsWith("/data/dictionary.json");
-  e.respondWith(isData ? cacheFirst(req) : networkFirst(req));
+  const path = new URL(req.url).pathname;
+  if (path.includes("/vendor/")) return e.respondWith(cacheFirst(req, VENDOR));
+  e.respondWith(path.endsWith("/data/dictionary.json") ? cacheFirst(req, CACHE) : networkFirst(req));
 });
 
-async function cacheFirst(req) {
-  return (await caches.match(req)) || fetch(req);
+async function cacheFirst(req, name) {
+  const cache = await caches.open(name);
+  const hit = await cache.match(req);
+  if (hit) return hit;
+  const res = await fetch(req);
+  if (res.ok) cache.put(req, res.clone());
+  return res;
 }
 
 async function networkFirst(req) {

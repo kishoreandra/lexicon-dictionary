@@ -2,6 +2,7 @@
 const $ = (id) => document.getElementById(id);
 const HISTORY_KEY = "dict-history";
 const HISTORY_MAX = 10;
+const norm = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 let dict = null; // { word: [[pos, ipa, [defs]]] }
 
 // ---------- offline dictionary ----------
@@ -85,7 +86,7 @@ function render(res) {
   for (const e of res.entries) {
     card.append(el("div", "pos", e.pos));
     const ol = el("ol");
-    e.defs.forEach((d) => ol.append(el("li", null, d)));
+    e.defs.forEach((d) => { const li = el("li"); li.append(linkify(d)); ol.append(li); });
     card.append(ol);
   }
   card.append(el("div", "src", "Source: " + res.source));
@@ -210,7 +211,7 @@ let searchSeq = 0;
 // explicit = user pressed Search / picked a chip; auto = fired by the typing pause.
 async function search(raw, explicit = false) {
   clearTimeout(debounceTimer);
-  const word = raw.trim().toLowerCase();
+  const word = norm(raw);
   if (!word) return;
   const seq = ++searchSeq;
   if (!dict) await loadDictPromise;
@@ -281,6 +282,255 @@ if (SR) {
     rec.start();
   };
 }
+
+// ---------- install ----------
+let installEvt = null;
+const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  installEvt = e;
+  if (!standalone) $("install").hidden = false;
+});
+$("install").onclick = async () => {
+  if (!installEvt) return;
+  installEvt.prompt();
+  await installEvt.userChoice;
+  installEvt = null;
+  $("install").hidden = true;
+};
+window.addEventListener("appinstalled", () => { $("install").hidden = true; });
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+let tipSeen = false;
+try { tipSeen = localStorage.getItem("ios-tip") === "1"; } catch {}
+if (isIOS && !standalone && !tipSeen) $("ios-tip").hidden = false;
+$("ios-close").onclick = () => {
+  $("ios-tip").hidden = true;
+  try { localStorage.setItem("ios-tip", "1"); } catch {}
+};
+
+// ---------- tappable words ----------
+const WORD_RE = /[A-Za-z][A-Za-z'’-]*[A-Za-z]|[A-Za-z]/g;
+function cleanWord(w) { return w.toLowerCase().replace(/['’]s$/, "").replace(/^[-'’]+|[-'’]+$/g, ""); }
+
+// Turn text into a fragment where every word of 3+ letters is tappable.
+// mark(word, index, text) may return extra class names for a word.
+function linkify(text, mark) {
+  const frag = document.createDocumentFragment();
+  let last = 0, m;
+  WORD_RE.lastIndex = 0;
+  while ((m = WORD_RE.exec(text))) {
+    if (m[0].length < 3) continue;
+    if (m.index > last) frag.append(text.slice(last, m.index));
+    frag.append(el("span", "w " + ((mark && mark(m[0], m.index, text)) || ""), m[0]));
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) frag.append(text.slice(last));
+  return frag;
+}
+
+async function define(word) {
+  await loadDictPromise;
+  let res = lookupOffline(word);
+  if (!res && navigator.onLine) { try { res = await lookupOnline(word); } catch {} }
+  return res;
+}
+
+// ---------- word sheet ----------
+const sheet = $("sheet");
+function closeSheet() { sheet.hidden = true; if (window.speechSynthesis) speechSynthesis.cancel(); }
+$("sheet-close").onclick = closeSheet;
+sheet.addEventListener("click", (e) => { if (e.target === sheet) closeSheet(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !sheet.hidden) closeSheet(); });
+
+async function openSheet(raw, ctx = {}) {
+  const word = cleanWord(raw);
+  const body = $("sheet-body");
+  body.replaceChildren(el("h4", null, word), el("p", "msg-sub", "Looking up…"));
+  sheet.hidden = false;
+  const res = await define(word);
+  const out = [];
+  if (!res) {
+    out.push(el("h4", null, word));
+    const list = suggestions(word);
+    out.push(el("p", "msg-sub", list.length ? "No exact match. Did you mean:" : navigator.onLine ? "No definition found." : "Not in the offline dictionary, and you're offline."));
+    if (list.length) {
+      const wrap = el("div", "sugg");
+      list.forEach((w) => { const b = el("button", "chip", w); b.type = "button"; b.onclick = () => openSheet(w, ctx); wrap.append(b); });
+      out.push(wrap);
+    }
+  } else {
+    out.push(el("h4", null, res.word));
+    const ipa = (res.entries.find((e) => e.ipa) || {}).ipa;
+    if (ipa) out.push(el("div", "ipa", ipa));
+    res.entries.slice(0, 3).forEach((e) => {
+      out.push(el("div", "pos", e.pos));
+      const ol = el("ol");
+      e.defs.slice(0, 2).forEach((d) => ol.append(el("li", null, d)));
+      out.push(ol);
+    });
+    const actions = el("div", "actions");
+    if ("speechSynthesis" in window) actions.append(speakButton("Say word", () => [res.word]));
+    const full = el("button", "say", "Full entry");
+    full.type = "button";
+    full.onclick = () => { closeSheet(); setView("lookup"); $("q").value = res.word; syncClear(); search(res.word, true); window.scrollTo({ top: 0 }); };
+    actions.append(full);
+    if (ctx.known) {
+      const k = el("button", "say", "I know this word");
+      k.type = "button";
+      k.onclick = () => { ctx.known(cleanWord(raw)); closeSheet(); };
+      actions.append(k);
+    }
+    out.push(actions);
+  }
+  body.replaceChildren(...out);
+}
+$("result").addEventListener("click", (e) => { const w = e.target.closest(".w"); if (w) openSheet(w.textContent); });
+
+// ---------- views ----------
+function setView(v) {
+  $("view-lookup").hidden = v !== "lookup";
+  $("view-scan").hidden = v !== "scan";
+  document.querySelectorAll(".tab").forEach((t) => {
+    const on = t.dataset.view === v;
+    t.classList.toggle("on", on);
+    t.setAttribute("aria-selected", on);
+  });
+}
+document.querySelectorAll(".tab").forEach((t) => (t.onclick = () => setView(t.dataset.view)));
+
+// ---------- scan: find the words you'd probably look up ----------
+const KNOWN_KEY = "known-words";
+function getKnown() { try { return new Set(JSON.parse(localStorage.getItem(KNOWN_KEY)) || []); } catch { return new Set(); } }
+function addKnown(w) { const k = getKnown(); k.add(w); try { localStorage.setItem(KNOWN_KEY, JSON.stringify([...k])); } catch {} }
+
+let common = null; // word -> frequency rank (0 = most common)
+async function loadCommon() {
+  if (common) return;
+  common = new Map();
+  try {
+    (await (await fetch("data/common.txt")).text()).split("\n").forEach((w, i) => w && common.set(w.trim(), i));
+  } catch {}
+}
+function rankOf(w) {
+  let r = Infinity;
+  for (const c of candidates(w)) { const v = common.get(c); if (v !== undefined && v < r) r = v; }
+  return r;
+}
+
+let scanRaw = "";
+let scanLevel = 6000;
+
+function renderScan() {
+  const known = getKnown();
+  let flagged = 0;
+  const seen = new Set();
+  const box = $("scan-text");
+  box.replaceChildren();
+  scanRaw
+    .replace(/-\s*\n\s*/g, "") // re-join words hyphenated across lines
+    .split(/\n\s*\n/)
+    .map((p) => p.replace(/\s*\n\s*/g, " ").trim())
+    .filter(Boolean)
+    .forEach((para) => {
+      const p = el("p");
+      p.append(linkify(para, (word, idx, text) => {
+        const lw = cleanWord(word);
+        if (lw.length < 4 || known.has(lw)) return "";
+        if (/^[A-Z]/.test(word)) { // capitalised mid-sentence = probably a name
+          const before = text.slice(0, idx).trimEnd();
+          if (before && !/[.!?:"“”]$/.test(before)) return "";
+        }
+        if (rankOf(lw) <= scanLevel) return "";
+        if (!seen.has(lw)) { seen.add(lw); flagged++; }
+        return "hard";
+      }));
+      box.append(p);
+    });
+  $("scan-count").textContent = flagged ? `${flagged} word${flagged === 1 ? "" : "s"} flagged · tap any word` : "Nothing flagged. Try “Many”.";
+  $("scan-controls").hidden = false;
+}
+
+async function analyse(text) {
+  scanRaw = text;
+  $("scan-empty").hidden = true;
+  if (!text.trim()) {
+    $("scan-text").replaceChildren();
+    $("scan-controls").hidden = true;
+    $("scan-empty").textContent = "Couldn't find any text. Try a sharper, well-lit photo.";
+    $("scan-empty").hidden = false;
+    return;
+  }
+  await Promise.all([loadCommon(), loadDictPromise]);
+  renderScan();
+}
+
+document.querySelectorAll(".seg button").forEach((b) => (b.onclick = () => {
+  document.querySelectorAll(".seg button").forEach((x) => x.classList.toggle("on", x === b));
+  scanLevel = Number(b.dataset.lvl);
+  if (scanRaw) renderScan();
+}));
+$("scan-text").addEventListener("click", (e) => {
+  const w = e.target.closest(".w");
+  if (!w) return;
+  openSheet(w.textContent, { known: (k) => { addKnown(k); renderScan(); } });
+});
+
+$("paste-toggle").onclick = () => { $("paste-box").hidden = !$("paste-box").hidden; if (!$("paste-box").hidden) $("paste").focus(); };
+$("paste-go").onclick = () => analyse($("paste").value);
+
+// OCR: Tesseract, self-hosted under vendor/, downloaded on first scan only
+function loadScript(src) {
+  return new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => rej(new Error("load " + src)); document.head.append(s); });
+}
+async function shrink(file, max = 1800) {
+  try {
+    const bmp = await createImageBitmap(file);
+    const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    const ctx = c.getContext("2d");
+    ctx.filter = "grayscale(1) contrast(1.25)";
+    ctx.drawImage(bmp, 0, 0, c.width, c.height);
+    return await new Promise((r) => c.toBlob(r, "image/png"));
+  } catch { return file; }
+}
+function progress(msg, pct) {
+  $("scan-progress").hidden = msg == null;
+  if (msg != null) { $("scan-msg").textContent = msg; if (pct != null) $("bar").style.width = pct + "%"; }
+}
+async function scanImage(file) {
+  if (!file) return;
+  $("scan-text").replaceChildren();
+  $("scan-controls").hidden = true;
+  $("scan-empty").hidden = true;
+  progress("Preparing image…", 5);
+  try {
+    if (!window.Tesseract) { progress("Loading text reader (first time only)…", 10); await loadScript("vendor/tesseract/tesseract.min.js"); }
+    const abs = (p) => new URL(p, location.href).href;
+    const worker = await Tesseract.createWorker("eng", 1, {
+      workerPath: abs("vendor/tesseract/worker.min.js"),
+      corePath: abs("vendor/tesseract/"),
+      langPath: abs("vendor/tesseract/"),
+      gzip: false,
+      logger: (m) => {
+        if (m.status === "recognizing text") progress("Reading page…", 30 + Math.round(m.progress * 70));
+        else if (m.status && m.status.startsWith("loading")) progress("Loading text reader (first time only)…", 15);
+      },
+    });
+    const img = await shrink(file);
+    progress("Reading page…", 30);
+    const { data } = await worker.recognize(img);
+    await worker.terminate();
+    progress(null);
+    await analyse(data.text);
+  } catch (err) {
+    console.error(err);
+    progress(null);
+    $("scan-empty").textContent = "Couldn't read that image" + (navigator.onLine ? "." : " (the text reader needs to download once while online).");
+    $("scan-empty").hidden = false;
+  }
+}
+["file-cam", "file-pick"].forEach((id) => ($(id).onchange = (e) => { scanImage(e.target.files[0]); e.target.value = ""; }));
 
 // ---------- startup ----------
 const loadDictPromise = loadDict();
