@@ -1,5 +1,5 @@
 // Bump CACHE on every release so clients pick up new files.
-const CACHE = "dict-v12";
+const CACHE = "dict-v13";
 const VENDOR = "vendor-v1"; // big OCR files: cached on first scan, kept across releases
 const ASSETS = [
   "./", "index.html", "app.js", "style.css", "manifest.webmanifest",

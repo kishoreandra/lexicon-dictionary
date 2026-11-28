@@ -20,6 +20,7 @@ Word-frequency ranking: hermitdave/FrequencyWords (OpenSubtitles-derived).
 | App shell + common-word list | ~0.5 MB | install |
 | `data/dictionary.json` (words + phrases) | ≤ 6 MB | install |
 | OCR engine + English model (`vendor/tesseract`) | ~8 MB | first "Scan a page" only, then cached |
+| PDF reader (`vendor/pdfjs`) | ~1.4 MB | first time a PDF is opened only; closed again when you clear the book |
 
 ## Features added later
 - **Live camera** (Scan tab): OCR on video frames, hard words highlighted in place, tap to define.

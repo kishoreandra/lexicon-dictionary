@@ -568,16 +568,29 @@ function updatePager() {
   $("pg-prev").disabled = cur <= 0;
   $("pg-next").disabled = cur >= n - 1;
 }
+const BM_KEY = "bookmarks";
+let bookKey = "";
+function getBookmarks() { try { return JSON.parse(localStorage.getItem(BM_KEY)) || {}; } catch { return {}; } }
+function saveBookmark() {
+  if (!bookKey) return;
+  const all = getBookmarks();
+  delete all[bookKey];
+  all[bookKey] = cur; // re-insert so the newest are last
+  const keys = Object.keys(all);
+  keys.slice(0, Math.max(0, keys.length - 30)).forEach((k) => delete all[k]);
+  try { localStorage.setItem(BM_KEY, JSON.stringify(all)); } catch {}
+}
 function goPage(d) {
   const n = cur + d;
   if (n < 0 || n >= pages.length) return;
   cur = n;
+  saveBookmark();
   renderScan();
   $("pager").scrollIntoView({ block: "start" });
 }
 $("pg-prev").onclick = () => goPage(-1);
 $("pg-next").onclick = () => goPage(1);
-$("pg-clear").onclick = () => { pages = []; cur = 0; bookName = ""; persistRecent(); renderScan(); };
+$("pg-clear").onclick = () => { pages = []; cur = 0; bookName = ""; bookKey = ""; closePdf(); persistRecent(); renderScan(); };
 document.addEventListener("keydown", (e) => {
   if ($("view-scan").hidden || !sheet.hidden || e.target.matches("input,textarea")) return;
   if (e.key === "ArrowRight") goPage(1);
@@ -592,6 +605,20 @@ $("scan-text").addEventListener("touchend", (e) => {
   if (Math.abs(dx) > 70 && Math.abs(dy) < 45) goPage(dx < 0 ? 1 : -1);
 });
 
+// Pages from big books are read lazily: { text: null, load() } until you open them.
+const prepping = new Map();
+async function prepPage(i) {
+  const p = pages[i];
+  if (!p || p.text != null || !p.load) return;
+  if (!prepping.has(p)) {
+    prepping.set(p, p.load()
+      .then((r) => { p.text = r.text; p.conf = r.conf || null; })
+      .catch((err) => { console.error(err); p.text = ""; })
+      .finally(() => prepping.delete(p)));
+  }
+  return prepping.get(p);
+}
+
 function renderScan() {
   const page = pages[cur];
   const box = $("scan-text");
@@ -599,6 +626,14 @@ function renderScan() {
   $("scan-empty").hidden = true;
   updatePager();
   if (!page || !common) { $("scan-controls").hidden = true; return; }
+  if (page.text == null) {
+    $("scan-controls").hidden = true;
+    box.append(el("p", "scan-count", "Reading page…"));
+    const want = page;
+    prepPage(cur).then(() => { if (pages[cur] === want) renderScan(); });
+    return;
+  }
+  if (!page.text.trim()) { $("scan-controls").hidden = true; scanMessage("No readable text on this page."); return; }
   const known = getKnown();
   let flagged = 0;
   const seen = new Set();
@@ -625,10 +660,11 @@ function renderScan() {
 
 async function showPages(list, opts = {}) {
   await Promise.all([loadCommon(), loadDictPromise]);
-  if (opts.replace) { pages = []; cur = 0; bookName = opts.name || ""; }
+  if (opts.replace) { pages = []; cur = 0; bookName = opts.name || ""; bookKey = opts.key || ""; }
   const start = pages.length;
   pages.push(...list);
   if (opts.replace || opts.jump) cur = start;
+  if (opts.replace && bookKey) { const bm = getBookmarks()[bookKey]; if (Number.isInteger(bm) && bm > 0 && bm < pages.length) cur = bm; }
   renderScan();
   persistRecent();
 }
@@ -951,21 +987,91 @@ async function epubPages(file) {
   }
   return out;
 }
+// ----- PDF: the reader (~1.4 MB) is only downloaded when you open a PDF, and shut down when you're done -----
+let pdfDoc = null;
+function closePdf() {
+  if (pdfDoc) { try { pdfDoc.destroy(); } catch {} pdfDoc = null; }
+}
+async function openPdf(file) {
+  if (!window.pdfjsLib) {
+    progress("Loading PDF reader (first time only)…", 15);
+    await loadScript("vendor/pdfjs/pdf.min.js");
+    pdfjsLib.GlobalWorkerOptions.workerSrc = new URL("vendor/pdfjs/pdf.worker.min.js", location.href).href;
+  }
+  closePdf();
+  const doc = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  pdfDoc = doc;
+  return Array.from({ length: doc.numPages }, (_, i) => ({ text: null, conf: null, load: () => pdfPage(doc, i + 1) }));
+}
+// Turn a PDF text layer into paragraphs: lines by vertical position, a bigger gap starts a new paragraph.
+function pdfText(tc) {
+  const lines = [];
+  let t = "", y = null;
+  const flush = () => { if (t.trim()) lines.push({ t: t.trim(), y }); t = ""; };
+  for (const it of tc.items) {
+    if (!it.str && !it.hasEOL) continue;
+    const iy = it.transform[5], h = Math.abs(it.transform[3]) || 10;
+    if (y !== null && Math.abs(iy - y) > h * 0.5) flush();
+    t += it.str;
+    y = iy;
+    if (it.hasEOL) { flush(); y = null; }
+  }
+  flush();
+  const gaps = [];
+  for (let i = 1; i < lines.length; i++) gaps.push(Math.abs(lines[i - 1].y - lines[i].y));
+  gaps.sort((p, q) => p - q);
+  const med = gaps.length ? gaps[gaps.length >> 1] : 0;
+  const out = [];
+  let para = [];
+  lines.forEach((l, i) => {
+    if (/^\d{1,4}$/.test(l.t)) return; // bare page numbers
+    if (i && med && Math.abs(lines[i - 1].y - l.y) > med * 1.6 && para.length) { out.push(para.join("\n")); para = []; }
+    para.push(l.t);
+  });
+  if (para.length) out.push(para.join("\n"));
+  return out.join("\n\n");
+}
+async function pdfPage(doc, n) {
+  const page = await doc.getPage(n);
+  const text = pdfText(await page.getTextContent());
+  if (text.replace(/\s/g, "").length >= 40) { page.cleanup(); return { text }; }
+  // No text layer: it's a scanned page. Draw it and read it with OCR.
+  progress(`Reading scanned page ${n}…`, 20);
+  const vp0 = page.getViewport({ scale: 1 });
+  const vp = page.getViewport({ scale: Math.min(3, 1700 / vp0.width) });
+  const c = document.createElement("canvas");
+  c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+  await page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
+  page.cleanup();
+  const worker = await getWorker();
+  logHandler = (m) => { if (m.status === "recognizing text") progress(`Reading scanned page ${n}…`, 30 + Math.round(m.progress * 70)); };
+  const { data } = await worker.recognize(c);
+  progress(null);
+  releaseWorkerSoon();
+  const r = cleanOcr(data);
+  return r.real ? { text: r.text, conf: r.conf } : { text: "" };
+}
+
 async function loadBook(file) {
   if (!file) return;
   scanMessage("");
   progress("Opening book…", 30);
   try {
+    if (/\.pdf$/i.test(file.name)) {
+      const list = await openPdf(file);
+      progress(null);
+      return showPages(list, { replace: true, name: file.name.replace(/\.[^.]+$/, "").slice(0, 28), key: file.name + "|" + file.size });
+    }
     let texts;
     if (/\.epub$/i.test(file.name)) texts = await epubPages(file);
     else texts = chunkParas((await file.text()).split(/\r?\n\s*\r?\n|\r?\n/).map((s) => s.trim()).filter(Boolean));
     progress(null);
     if (!texts.length) return scanMessage("Couldn't find any text in that file.");
-    await showPages(texts.map((t) => ({ text: t, conf: null })), { replace: true, name: file.name.replace(/\.[^.]+$/, "").slice(0, 28) });
+    await showPages(texts.map((t) => ({ text: t, conf: null })), { replace: true, name: file.name.replace(/\.[^.]+$/, "").slice(0, 28), key: file.name + "|" + file.size });
   } catch (err) {
     console.error(err);
     progress(null);
-    scanMessage("Couldn't open that book. EPUB (without copy protection) and .txt files are supported.");
+    scanMessage(/password/i.test(String(err && (err.name + err.message))) ? "This PDF is password-protected." : "Couldn't open that file. PDF, EPUB (without copy protection) and .txt are supported.");
   }
 }
 $("file-book").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; loadBook(f); };
