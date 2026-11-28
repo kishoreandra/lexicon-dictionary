@@ -14,7 +14,7 @@ if (!inFile || !outFile) {
 const MAX_WORDS = Number(maxArg) || 50000;
 const MAX_POS_PER_WORD = 3;
 const MAX_DEFS_PER_POS = 2;
-const MAX_DEF_LEN = 150;
+const MAX_DEF_LEN = 130;
 
 const freqRank = new Map();
 if (freqFile) {
@@ -30,7 +30,8 @@ const WORD_RE = /^[a-z][a-z'-]*$/;
 const PHRASE_RE = /^[a-z][a-z'-]*( [a-z][a-z'-]*){1,3}$/;
 const MAX_PHRASE_WORDS = 4;
 const PHRASE_POS = new Set(["phrase", "proverb", "noun", "verb", "adj", "adv", "intj", "prep_phrase", "conj", "prep"]);
-const MAX_PHRASES = Number(process.env.MAX_PHRASES) || 8000;
+const LOAN_RE = /(?:borrow|from|loan)[^.]{0,30}(?:Latin|French|Italian|Spanish|German|Yiddish|Greek|Hebrew|Arabic|Portuguese|Dutch|Japanese)/i;
+const MAX_PHRASES = Number(process.env.MAX_PHRASES) || 6000;
 
 function usableSense(s) {
   if (!s.glosses || !s.glosses.length) return false;
@@ -70,8 +71,13 @@ for await (const line of rl) {
   rec.score += defs.length;
   if (isPhrase) {
     rec.phrase = true;
-    // notability signals: translations into other languages, a pronunciation, number of senses
-    rec.pscore = (rec.pscore || 0) + Math.min((e.translations || []).length, 24) / 2 + defs.length + (ipa ? 1 : 0);
+    {
+      // notability: loan-phrases (status quo, vice versa), idioms built from common words (break a leg), phrase-type POS
+      const toks = word.split(" ");
+      const loan = LOAN_RE.test(e.etymology_text || "");
+      const common = freqRank.size && toks.every((t) => (freqRank.get(t) ?? Infinity) < 20000);
+      rec.pscore = Math.max(rec.pscore ?? -1, (loan ? 10 : 0) + (common ? 3 : 0) + (["phrase", "proverb", "intj", "prep_phrase"].includes(e.pos) ? 4 : 0) + (ipa ? 1 : 0) + Math.min(defs.length, 3) - toks.length * 0.1);
+    }
   }
 }
 
@@ -85,7 +91,7 @@ if (freqRank.size) {
   ranked = singles.sort((a, b) => words.get(b).score - words.get(a).score || a.length - b.length || (a < b ? -1 : 1));
 }
 const topPhrases = phrases.sort((a, b) => words.get(b).pscore - words.get(a).pscore || (a < b ? -1 : 1)).slice(0, MAX_PHRASES);
-console.log(`Phrases: ${phrases.length} candidates, keeping ${topPhrases.length}`);
+console.log(`Phrases: ${phrases.length} candidates, keeping ${topPhrases.length}; loan-scored: ${phrases.filter((w) => words.get(w).pscore >= 10).length}`);
 const keep = [...ranked.slice(0, MAX_WORDS), ...topPhrases].sort();
 const out = { v: 1, words: {} };
 for (const w of keep) out.words[w] = words.get(w).entries;
@@ -94,4 +100,4 @@ fs.mkdirSync(path.dirname(path.resolve(outFile)), { recursive: true });
 fs.writeFileSync(outFile, JSON.stringify(out));
 const mb = (fs.statSync(outFile).size / 1048576).toFixed(2);
 console.log(`Read ${lines} lines (${bad} bad). Candidates: ${words.size}. Wrote ${keep.length} words, ${mb} MB -> ${outFile}`);
-if (mb > 5) console.warn("Warning: over 5 MB; lower maxWords or definitions per word.");
+if (mb > 6) console.warn("Warning: over the 6 MB dictionary budget (whole app must stay under ~20 MB); lower maxWords, MAX_PHRASES or definitions per word.");

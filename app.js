@@ -411,9 +411,26 @@ async function loadCommon() {
     (await (await fetch("data/common.txt")).text()).split("\n").forEach((w, i) => w && common.set(w.trim(), i));
   } catch {}
 }
-function rankOf(w) {
+const PREFIXES = ["un", "re", "in", "im", "dis", "non", "over", "under", "out", "mis", "pre", "anti", "semi", "sub", "super"];
+function baseRank(w) {
   let r = Infinity;
   for (const c of candidates(w)) { const v = common.get(c); if (v !== undefined && v < r) r = v; }
+  return r;
+}
+// Rank of a word, also trying "un+convinced"-style prefixes and "court+house"-style compounds,
+// so easy derived words aren't flagged just because the exact form is rare.
+function rankOf(w) {
+  let r = baseRank(w);
+  if (r <= 3000) return r;
+  for (const p of PREFIXES) {
+    if (w.startsWith(p) && w.length - p.length >= 4) r = Math.min(r, baseRank(w.slice(p.length)));
+  }
+  if (r > 3000) {
+    for (let i = 3; i <= w.length - 3; i++) {
+      const a = common.get(w.slice(0, i)), b = common.get(w.slice(i));
+      if (a !== undefined && b !== undefined && a < 3000 && b < 3000) { r = Math.min(r, Math.max(a, b)); break; }
+    }
+  }
   return r;
 }
 

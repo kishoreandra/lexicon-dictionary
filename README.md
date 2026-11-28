@@ -13,3 +13,10 @@ Installable dictionary that works offline (Wiktionary data via kaikki.org) with 
 ## Attribution
 Definitions from Wiktionary (CC BY-SA 4.0), via kaikki.org. Share-alike applies to `data/dictionary.json`.
 Word-frequency ranking: hermitdave/FrequencyWords (OpenSubtitles-derived).
+
+## Size budget (target: whole app < 20 MB)
+| Part | Size | When downloaded |
+|---|---|---|
+| App shell + common-word list | ~0.5 MB | install |
+| `data/dictionary.json` (words + phrases) | ≤ 6 MB | install |
+| OCR engine + English model (`vendor/tesseract`) | ~8 MB | first "Scan a page" only, then cached |
