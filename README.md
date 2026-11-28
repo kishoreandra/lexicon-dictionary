@@ -20,3 +20,9 @@ Word-frequency ranking: hermitdave/FrequencyWords (OpenSubtitles-derived).
 | App shell + common-word list | ~0.5 MB | install |
 | `data/dictionary.json` (words + phrases) | ≤ 6 MB | install |
 | OCR engine + English model (`vendor/tesseract`) | ~8 MB | first "Scan a page" only, then cached |
+
+## Features added later
+- **Live camera** (Scan tab): OCR on video frames, hard words highlighted in place, tap to define.
+- **Photos**: pick many images; each becomes a page. Last 10 OCR pages (text only, never images) are kept in localStorage.
+- **E-book**: opens `.epub` (no DRM) and `.txt` entirely on-device using the browser's built-in ZIP decompression; no extra libraries.
+- **Notebook**: save words, flashcard review, copy list.

@@ -27,7 +27,8 @@
     </div>
     <nav class="tabs" role="tablist" aria-label="Mode">
       <button type="button" class="tab on" role="tab" data-view="lookup" aria-selected="true">Look up</button>
-      <button type="button" class="tab" role="tab" data-view="scan" aria-selected="false">Scan a page</button>
+      <button type="button" class="tab" role="tab" data-view="scan" aria-selected="false">Scan</button>
+      <button type="button" class="tab" role="tab" data-view="notebook" aria-selected="false">Notebook</button>
     </nav>
     <main>
       <div id="view-lookup">
@@ -62,8 +63,10 @@
           <h1 class="h-scan">Spot the words <em>you'd look up.</em></h1>
         </section>
         <div class="scan-actions">
+          <button type="button" class="btn primary" id="live-open">Live camera</button>
           <label class="btn primary">Take photo<input type="file" id="file-cam" accept="image/*" capture="environment" hidden></label>
-          <label class="btn">Choose image<input type="file" id="file-pick" accept="image/*" hidden></label>
+          <label class="btn">Photos<input type="file" id="file-pick" accept="image/*" multiple hidden></label>
+          <label class="btn">E-book<input type="file" id="file-book" accept=".epub,.txt,application/epub+zip,text/plain" hidden></label>
           <button type="button" class="btn" id="paste-toggle">Paste text</button>
         </div>
         <div id="paste-box" hidden>
@@ -74,6 +77,12 @@
           <div class="bar"><i id="bar"></i></div>
           <p id="scan-msg" class="scan-msg"></p>
         </div>
+        <div id="pager" class="pager" hidden>
+          <button type="button" id="pg-prev" class="icon-btn" aria-label="Previous page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+          <span id="pg-label"></span>
+          <button type="button" id="pg-next" class="icon-btn" aria-label="Next page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+          <button type="button" id="pg-clear" class="link">Clear</button>
+        </div>
         <div id="scan-controls" hidden>
           <div class="seg" role="group" aria-label="How many words to flag">
             <span>Flag</span>
@@ -82,11 +91,37 @@
             <button type="button" data-lvl="3000">Many</button>
           </div>
           <p id="scan-count" class="scan-count"></p>
+          <button type="button" id="save-flagged" class="link">Save flagged words</button>
         </div>
         <article id="scan-text" class="scan-text"></article>
         <p id="scan-empty" class="msg" hidden></p>
       </div>
+      <div id="view-notebook" hidden>
+        <section class="hero compact">
+          <p class="eyebrow">Notebook</p>
+          <h1 class="h-scan">Words you <em>saved.</em></h1>
+        </section>
+        <div id="nb-top" class="scan-actions" hidden>
+          <button type="button" class="btn primary" id="nb-review">Review</button>
+          <button type="button" class="btn" id="nb-copy">Copy list</button>
+        </div>
+        <p id="nb-count" class="scan-count nb-count"></p>
+        <div id="nb-list" class="nb-list"></div>
+        <section id="nb-card" class="entry" hidden></section>
+      </div>
     </main>
+
+    <div id="live" class="live" hidden>
+      <div id="live-stage" class="live-stage">
+        <video id="live-video" playsinline muted></video>
+        <div id="live-boxes"></div>
+      </div>
+      <div class="live-bar">
+        <button type="button" id="live-close" class="btn">Close</button>
+        <span id="live-status" class="live-status"></span>
+        <button type="button" id="live-freeze" class="btn">Freeze</button>
+      </div>
+    </div>
 
     <div id="sheet" class="sheet" hidden>
       <div class="sheet-card" role="dialog" aria-modal="true" aria-label="Word meaning">

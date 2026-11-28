@@ -139,3 +139,28 @@ li .w:hover { color: var(--accent); }
 .sheet li { font-size: 1.02rem; }
 .sheet .actions { margin-top: 16px; flex-wrap: wrap; }
 @media (min-width: 700px) { .sheet { align-items: center; } .sheet-card { border-radius: 22px; border-bottom: 1px solid var(--line); } }
+
+.pager { margin-top: 18px; display: flex; align-items: center; gap: 6px; }
+.pager #pg-label { flex: 1; text-align: center; font-size: .85rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pager .icon-btn:disabled { opacity: .3; cursor: default; }
+.pager .link { margin-left: 4px; }
+#save-flagged { color: var(--accent); }
+
+.nb-count { margin-top: 14px; }
+.nb-list { margin-top: 8px; display: grid; gap: 2px; }
+.nb-row { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--line); }
+.nb-main { flex: 1; min-width: 0; text-align: left; background: none; color: var(--ink); padding: 12px 0; display: grid; gap: 2px; }
+.nb-word { font-family: var(--serif); font-size: 1.25rem; font-weight: 600; }
+.nb-def { font-size: .85rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nb-del { flex: none; }
+#nb-card h3 { margin: 6px 0 16px; font-family: var(--serif); font-size: 2.6rem; font-weight: 600; }
+.rev-def { font-family: var(--serif); font-size: 1.15rem; margin: 0; }
+
+.live { position: fixed; inset: 0; z-index: 8; background: #000; display: flex; flex-direction: column; }
+.live-stage { position: relative; flex: 1; min-height: 0; }
+.live-stage video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+#live-boxes { position: absolute; inset: 0; }
+.live-box { position: absolute; border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 28%, transparent); border-radius: 5px; cursor: pointer; }
+.live-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); background: #120a09; color: #f0e4da; }
+.live-bar .btn { background: #2a1d1a; color: #f0e4da; border-color: #3a2b26; }
+.live-status { flex: 1; text-align: center; font-size: .85rem; color: #cbb8ad; }
